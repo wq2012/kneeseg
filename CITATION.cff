@@ -1,0 +1,44 @@
+cff-version: 1.2.0
+message: If you use kneeseg or its pretrained models in your research, please cite the following paper.
+title: 'kneeseg: Knee Bone and Cartilage Segmentation in 3D MRI'
+version: 0.2.5
+license: MIT
+repository-code: https://github.com/wq2012/kneeseg
+url: https://arxiv.org/abs/1307.2965
+authors:
+- &id001
+  family-names: Wang
+  given-names: Quan
+  email: quanw@google.com
+  orcid: https://orcid.org/0000-0001-5483-0243
+keywords:
+- 3D MRI
+- knee segmentation
+- medical imaging
+- semantic context forest
+preferred-citation:
+  type: conference-paper
+  title: Semantic Context Forests for Learning-Based Knee Cartilage Segmentation in 3D MR Images
+  authors:
+  - *id001
+  - family-names: Wu
+    given-names: Dijia
+  - family-names: Lu
+    given-names: Le
+  - family-names: Liu
+    given-names: Meizhu
+  - family-names: Boyer
+    given-names: Kim L.
+  - family-names: Zhou
+    given-names: Shaohua Kevin
+  collection-title: International MICCAI Workshop on Medical Computer Vision
+  publisher:
+    name: Springer
+  start: 105
+  end: 115
+  year: 2013
+  url: https://arxiv.org/abs/1307.2965
+  identifiers:
+  - type: other
+    value: arXiv:1307.2965
+    description: arXiv e-print
