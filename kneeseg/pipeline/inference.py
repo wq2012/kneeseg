@@ -35,6 +35,9 @@ def _process_one_file(f):
         output_dir = st['output_dir']
         target_bones = st['target_bones']
         target_dtype = st['target_dtype']
+        proximity_mm = st.get('inference_proximity_mm', 20.0)
+        use_random_walker = st.get('use_random_walker', False)
+        random_walker_beta = st.get('random_walker_beta', 130.0)
         bone_rf_p1 = st['bone_rf_p1']
         bone_rf_p2 = st['bone_rf_p2']
         cart_rf_p1 = st['cart_rf_p1']
@@ -67,22 +70,35 @@ def _process_one_file(f):
                     bone_masks[bone] = (bone_pred == lbl_idx).astype(np.uint8)
 
             cart_pred = np.zeros_like(img, dtype=np.uint8)
+            cart_prob = None
             if cart_rf_p1 is not None and cart_rf_p2 is not None:
                 # 2. Predict Cartilage
                 # Pass 1: Prob Map
                 c_prob1 = cart_rf_p1.predict_proba_map(
-                    img, bone_masks, proximity_mm=20.0, dtype=target_dtype, spacing=spacing
+                    img, bone_masks, proximity_mm=proximity_mm, dtype=target_dtype, spacing=spacing
                 )
 
                 # Pass 2: Final Prediction (Auto-Context)
-                cart_pred, _ = cart_rf_p2.predict(
-                    img, bone_masks, proximity_mm=20.0, prob_map=c_prob1, dtype=target_dtype, spacing=spacing
+                cart_pred, cart_prob = cart_rf_p2.predict(
+                    img, bone_masks, proximity_mm=proximity_mm, prob_map=c_prob1, dtype=target_dtype, spacing=spacing
                 )
             elif cart_rf_p1 is not None:
                 # Fallback to single pass if p2 missing (compatibility)
                 print("Warning: Only P1 model found. Running single pass.")
-                cart_pred, _ = cart_rf_p1.predict(
-                    img, bone_masks, proximity_mm=20.0, dtype=target_dtype, spacing=spacing
+                cart_pred, cart_prob = cart_rf_p1.predict(
+                    img, bone_masks, proximity_mm=proximity_mm, dtype=target_dtype, spacing=spacing
+                )
+
+            if (
+                use_random_walker
+                and cart_prob is not None
+                and getattr(cart_rf_p2 or cart_rf_p1, 'stage', 0) == 0
+                and cart_prob.ndim == 4
+            ):
+                from kneeseg.random_walker import cart_refinement_with_priors
+                probs_ch_first = np.moveaxis(cart_prob, -1, 0)
+                cart_pred = cart_refinement_with_priors(
+                    img, probs_ch_first, masks=bone_masks, beta=random_walker_beta
                 )
         finally:
             _CART_P1_SESSION_CACHE.pop(fp, None)
@@ -182,9 +198,13 @@ def inference_improved(config=None):
     validate_config(config)
 
     data_cfg = config['data_config']
+    inf_cfg = config.get('inference_config', {})
     model_cfg = config['model_config']
     target_bones = model_cfg.get('target_bones', ['femur', 'tibia'])
     out_cfg = config['output_config']
+    proximity_mm = float(inf_cfg.get('inference_proximity_mm', 20.0))
+    use_random_walker = bool(inf_cfg.get('use_random_walker', False))
+    random_walker_beta = float(inf_cfg.get('random_walker_beta', 130.0))
     
     target_dtype = model_cfg.get('dtype', 'float32')
     print(f"Target Bones: {target_bones}, dtype: {target_dtype}")
@@ -271,6 +291,9 @@ def inference_improved(config=None):
         'output_dir': output_dir,
         'target_bones': target_bones,
         'target_dtype': target_dtype,
+        'inference_proximity_mm': proximity_mm,
+        'use_random_walker': use_random_walker,
+        'random_walker_beta': random_walker_beta,
         'bone_rf_p1': bone_rf_p1,
         'bone_rf_p2': bone_rf_p2,
         'cart_rf_p1': cart_rf_p1,
@@ -326,7 +349,10 @@ def inference_improved(config=None):
     summary['per_case'] = scores
         
     # Save Report
-    report_path = os.path.join(output_dir, 'evaluation_report.json')
+    report_path = out_cfg.get('evaluation_report_path') or os.path.join(output_dir, 'evaluation_report.json')
+    report_dir = os.path.dirname(report_path)
+    if report_dir:
+        os.makedirs(report_dir, exist_ok=True)
     with open(report_path, 'w') as f:
         json.dump(summary, f, indent=4)
     print(f"Evaluation report saved to {report_path}")

@@ -52,16 +52,32 @@ def solve_random_walker(image, labels, beta=130, mode='cg_mg'):
         
     return refined_labels
 
-def cart_refinement_with_priors(image, prob_maps, masks, beta=130):
+def cart_refinement_with_priors(image, prob_maps, masks=None, beta=130):
     """
-    Custom refinement that combines RF probability maps with Random Walker.
+    Refines cartilage probabilities using Random Walker with high-confidence RF seeds.
+
+    Args:
+        image: 3D numpy array (grayscale image).
+        prob_maps: 4D array of shape (C, Z, Y, X) where channel 0 is background.
+        masks: Optional dict of 3D binary bone masks (voxels inside bone masks are
+            excluded from cartilage foreground seeds).
+        beta: Random Walker edge weight parameter.
     """
-    # This is a placeholder for more advanced prior-based RW if needed.
-    # For now, we take the argmax of prob_maps as the hard seeds where confidence is high.
-    
-    # Simple strategy: use high confidence RF predictions as seeds
     seeds = np.zeros(image.shape, dtype=int)
-    for i in range(1, prob_maps.shape[0]): # Assuming 0 is background
-        seeds[prob_maps[i] > 0.9] = i
-        
-    return solve_random_walker(image, seeds, beta=beta)
+    bone_union = np.zeros(image.shape, dtype=bool)
+    if masks:
+        for b_mask in masks.values():
+            if b_mask is not None:
+                bone_union |= (b_mask > 0)
+    if prob_maps.shape[0] > 0:
+        seeds[prob_maps[0] > 0.9] = 1
+    for i in range(1, prob_maps.shape[0]):
+        fg_seed = (prob_maps[i] > 0.9) & (~bone_union)
+        seeds[fg_seed] = i + 1
+    if not np.any(seeds > 1):
+        return np.zeros(image.shape, dtype=np.uint8)
+    refined = solve_random_walker(image, seeds, beta=beta)
+    out = np.where(refined > 1, refined - 1, 0).astype(np.uint8)
+    if np.any(bone_union):
+        out[bone_union] = 0
+    return out

@@ -69,17 +69,18 @@ class OAIImageReader:
 
         dtype = np.int16 if bit_num == 16 else (np.uint8 if bit_num == 8 else np.float32)
         with open(img_path, 'wb') as f:
-            data.astype(dtype, order='F').tofile(f)
+            np.asarray(data, dtype=dtype).ravel(order='F').tofile(f)
 
 def load_volume(path, return_spacing=False):
     """
     Generic loader that handles both OAI (.hdr) and SKI10 (.mhd).
+    Always returns data in (Z, Y, X) axis order and spacing in (sz, sy, sx) order.
     """
     if path.lower().endswith('.hdr'):
-        data, meta = OAIImageReader.read(path)
+        data_xyz, meta = OAIImageReader.read(path)
+        data = np.ascontiguousarray(np.transpose(data_xyz, (2, 1, 0)))
         if return_spacing:
-            # OAIReader returns spacing in x,y,z order (from file)
-            # data is z,y,x
+            # OAIReader returns spacing in (x, y, z) order; data is transposed to (z, y, x)
             spacing_xyz = meta.get('spacing', [1.0, 1.0, 1.0])
             return data, tuple(spacing_xyz[::-1])
         return data
@@ -95,12 +96,21 @@ def load_volume(path, return_spacing=False):
 
 def save_volume(data, path, metadata=None):
     """
-    Generic saver.
+    Generic saver expecting data in (Z, Y, X) order and metadata['spacing'] in (sz, sy, sx) order.
     """
+    parent = os.path.dirname(path)
+    if parent:
+        os.makedirs(parent, exist_ok=True)
     if path.lower().endswith('.hdr'):
-        if metadata is None:
-            metadata = {'dims': data.shape, 'spacing': [1.0, 1.0, 1.0], 'bit_num': 16}
-        OAIImageReader.write(data, metadata, os.path.splitext(path)[0])
+        data_xyz = np.transpose(data, (2, 1, 0))
+        meta_out = dict(metadata) if metadata else {}
+        meta_out['dims'] = list(data_xyz.shape)
+        if 'spacing' in meta_out:
+            meta_out['spacing'] = list(meta_out['spacing'][::-1])
+        else:
+            meta_out['spacing'] = [1.0, 1.0, 1.0]
+        meta_out.setdefault('bit_num', 16)
+        OAIImageReader.write(data_xyz, meta_out, os.path.splitext(path)[0])
     else:
         img = sitk.GetImageFromArray(data)
         if metadata and 'spacing' in metadata:

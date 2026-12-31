@@ -7,7 +7,7 @@
 [![Downloads](https://static.pepy.tech/badge/kneeseg)](https://pepy.tech/project/kneeseg)
 
 
-**kneeseg** is a Python reimplementation of the paper "Semantic Context Forests for Learning-Based Knee Cartilage Segmentation in 3D MR Images". [[paper](resources/knee_MCV_2013_paper.pdf)] [[slides](resources/knee_MCV_2013_slides.pdf)] [[poster](resources/knee_MCV_2013_poster.pdf)]
+**kneeseg** is a Python reimplementation of the paper "Semantic Context Forests for Learning-Based Knee Cartilage Segmentation in 3D MR Images". [[arXiv (with Open-Source Appendices)](https://arxiv.org/abs/1307.2965)] [[original MICCAI MCV 2013 paper](resources/knee_MCV_2013_paper.pdf)] [[slides](resources/knee_MCV_2013_slides.pdf)] [[poster](resources/knee_MCV_2013_poster.pdf)]
 
 |                 | Original MICCAI Workshop Paper | This Implementation |
 |-----------------|----------------|---------------------|
@@ -45,7 +45,11 @@ You can install the package via pip:
 
 ```bash
 pip install kneeseg
+# Optional: include huggingface_hub for downloading pretrained checkpoints
+pip install "kneeseg[hub]"
 ```
+
+> **Pretrained Checkpoint Environment Compatibility**: The pure-Python library installs on `Python >= 3.8`, while the released Hugging Face Subchondral Atlas `.joblib` checkpoints were serialized with **`Python >= 3.11`**, **`numpy >= 2.0`**, and **`scikit-learn == 1.8.x`**. When loading pretrained `.joblib` checkpoints from Hugging Face Hub, please use an environment with `Python >= 3.11`, `numpy >= 2.0`, and `scikit-learn >= 1.8.0` to avoid `numpy._core` or decision-tree unpickling incompatibilities.
 
 ## Dataset Support
 
@@ -78,7 +82,7 @@ The Osteoarthritis Initiative dataset, refactored to extend the SKI10 schema.
 
 ## Pretrained Models
 
-We provide pretrained models for SKI10, downsampled OAI, and unified cross-domain (SKI10 + OAI) in our [Knee MRI Segmentation Hugging Face Collection](https://huggingface.co/collections/wq2012/knee-mri-segmentation) under the **MIT License**. All models (both v1 and the latest Subchondral Atlas release) are 100% compatible with `kneeseg >= 0.2.5`.
+We provide pretrained models for SKI10, downsampled OAI, and unified cross-domain (SKI10 + OAI) in our [Knee MRI Segmentation Hugging Face Collection](https://huggingface.co/collections/wq2012/knee-mri-segmentation) under the **MIT License**. All models (both v1 and the latest Subchondral Atlas release) are 100% compatible with `kneeseg >= 0.2.6`.
 
 ### SKI10 (4 Structures)
 
@@ -96,7 +100,7 @@ Models trained on the 128 OAI training images (`kneeseg/data/oai_split.json`), s
 
 ### Unified Cross-Domain SKI10 + OAI (4 / 6 Structures)
 
-* **[wq2012/knee_3d_mri_segmentation_SKI10_OAI_subchondral_atlas](https://huggingface.co/wq2012/knee_3d_mri_segmentation_SKI10_OAI_subchondral_atlas)** (**Recommended Single Model for Both Datasets**): Unified Dual-Domain Router & Cross-Domain Atlas Regularized Cascade trained across all **208 training volumes** (80 SKI10 + 128 OAI), combining resolution-specific specialist forests with physical-volume-weighted 208-scan cross-domain bone refiners and articular coordinate atlases ($\alpha \in [0.015, 0.02]$) plus automatic resolution- and geometry-aware domain routing (`_is_oai_domain`). Achieves **94.08% / 96.70% / 96.39% Bone DSC** and **88.11% / 87.00% / 82.62% Cartilage DSC** (`90.82%` overall 6-structure mean) on the 31 held-out OAI scans and **96.89% / 97.42% Bone DSC** and **80.25% / 79.97% Cartilage DSC** on the 20 held-out SKI10 scans.
+* **[wq2012/knee_3d_mri_segmentation_SKI10_OAI_subchondral_atlas](https://huggingface.co/wq2012/knee_3d_mri_segmentation_SKI10_OAI_subchondral_atlas)** (**Recommended Single Model for Both Datasets**): Unified Dual-Domain Router & Cross-Domain Atlas Regularized Cascade trained across all **208 training volumes** (80 SKI10 + 128 OAI), combining resolution-specific specialist forests with physical-volume-weighted 208-scan cross-domain bone refiners and articular coordinate atlases ($\alpha \in [0.015, 0.15]$) plus automatic resolution- and geometry-aware domain routing (`_is_oai_domain`). Achieves **94.08% / 96.70% / 96.39% Bone DSC** and **88.11% / 87.00% / 82.62% Cartilage DSC** (`90.82%` overall 6-structure mean) on the 31 held-out OAI scans and **96.89% / 97.42% Bone DSC** and **80.25% / 79.97% Cartilage DSC** on the 20 held-out SKI10 scans.
 
 ## Usage
 
@@ -123,6 +127,7 @@ bone_rf = BoneClassifier(n_estimators=100, max_depth=25)
 pred_mask, prob_map = bone_rf.predict(image, spacing=spacing)
 
 # 4. Save Result
+os.makedirs('output', exist_ok=True)
 save_volume(pred_mask, 'output/prediction.mhd', metadata={'spacing': spacing})
 ```
 
@@ -131,11 +136,18 @@ save_volume(pred_mask, 'output/prediction.mhd', metadata={'spacing': spacing})
 To use models you have trained or downloaded from Hugging Face (`wq2012/knee_3d_mri_segmentation_SKI10_subchondral_atlas`, `wq2012/knee_3d_mri_segmentation_OAI_downsampled_subchondral_atlas`, `wq2012/knee_3d_mri_segmentation_SKI10_OAI_subchondral_atlas`, `wq2012/knee_3d_mri_segmentation_SKI10`, or `wq2012/knee_3d_mri_segmentation_OAI_downsampled`), simply use the `load()` method. `BoneClassifier.load()` and `CartilageClassifier.load()` automatically detect both the latest Subchondral Atlas checkpoints and the v1 raw `RandomForestClassifier` checkpoints:
 
 ```python
+import os
 import numpy as np
+from huggingface_hub import snapshot_download
 from kneeseg.io import load_volume, save_volume
 from kneeseg.bone_rf import BoneClassifier
 from kneeseg.rf_seg import CartilageClassifier
 
+# Download only the four .joblib checkpoints (skipping evaluation prediction files)
+model_dir = snapshot_download(
+    repo_id="wq2012/knee_3d_mri_segmentation_SKI10_OAI_subchondral_atlas",
+    allow_patterns=["*.joblib"],
+)
 image, spacing = load_volume("path/to/image-004.mhd", return_spacing=True)
 
 # 1. Initialize empty classifiers
@@ -145,10 +157,10 @@ cart_p1 = CartilageClassifier()
 cart_p2 = CartilageClassifier()
 
 # 2. Load the weights
-bone_p1.load("path/to/bone_rf_p1.joblib")
-bone_p2.load("path/to/bone_rf_p2.joblib")
-cart_p1.load("path/to/cartilage_rf_p1.joblib")
-cart_p2.load("path/to/cartilage_rf_p2.joblib")
+bone_p1.load(os.path.join(model_dir, "bone_rf_p1.joblib"))
+bone_p2.load(os.path.join(model_dir, "bone_rf_p2.joblib"))
+cart_p1.load(os.path.join(model_dir, "cartilage_rf_p1.joblib"))
+cart_p2.load(os.path.join(model_dir, "cartilage_rf_p2.joblib"))
 
 # 3. Run the 4-stage cascade
 pred_b1, prob_b1 = bone_p1.predict(image, spacing=spacing)
@@ -157,12 +169,13 @@ bone_masks = {name: (pred_b2 == lbl).astype("uint8") for name, lbl in bone_p2.bo
 prob_c1 = cart_p1.predict_proba_map(image, bone_masks, spacing=spacing)
 cart_pred, _ = cart_p2.predict(image, bone_masks, prob_map=prob_c1, spacing=spacing)
 
-# 4. Merge into final multi-class label volume (1=Femur, 2=FemCart, 3=Tibia, 4=TibCart)
+# 4. Merge into final multi-class label volume (1=Femur, 2=FemCart, 3=Tibia, 4=TibCart, 5=Patella, 6=PatCart)
 final_seg = np.zeros_like(pred_b2, dtype=np.uint8)
 final_seg[pred_b2 == 1] = 1
 final_seg[pred_b2 == 2] = 3
 final_seg[pred_b2 == 3] = 5
 final_seg[cart_pred > 0] = cart_pred[cart_pred > 0]
+os.makedirs("output", exist_ok=True)
 save_volume(final_seg, "output/prediction-004.mhd", metadata={"spacing": spacing})
 ```
 
@@ -317,8 +330,8 @@ The unified model ([wq2012/knee_3d_mri_segmentation_SKI10_OAI_subchondral_atlas]
     - **Features**: Exact physical-space Signed Distance Transforms (`d_F, d_T, d_P`), surface-normal ray intensity profiles (`s in [-2.5, +4.0] mm` / `[-3.6, +5.6] mm`) capturing the dark cortical bone plate and bright cartilage layer, Leave-One-Out 4D articular coordinate probabilistic atlases (8 lookup tables on SKI10, 11 tables on OAI across medial/lateral/patellofemoral compartment frames), 18 deterministic anatomical surface landmarks per bone, structure tensor eigenvalues, and physical-space RSID.
     - **Target**: Explicit **4-class competitive taxonomy** (`Background`, `Subchondral Bone / Meniscus`, `Target Cartilage`, `Opposing Cartilage`) within the articular band so subchondral bone cortex and meniscus compete directly against cartilage along the bone-cartilage interface.
 2.  **Pass 2 & Stage 3 (Auto-Context Ensemble + Out-Of-Fold Boundary Refinement & Subchondral Calibration, `cartilage_rf_p2.joblib`)**:
-    - **Features**: Pass-1 4-class Out-Of-Fold probability maps, normal-ray probability profiles, 3D probability gradients, and physical-millimeter RSPD context offsets. On SKI10, Pass 2 ensembles complementary models trained on `RefBone V1` (`m_v5`, 481 features), `RefBone V2` (`m_v6`, 481 features), and a tibial plateau specialist (`m_v7`, 597 features), followed by a 4-fold Out-Of-Fold Stage-3 boundary refiner combining three feature-family specialists across `103–167` features (`s3_clean`: `127/137` features; `f3_models`: `151/167` features; `pure_models`: `103` features) and an 80-train-only `StandardScaler + Ridge` calibrator that predicts the per-scan tibial cartilage decision threshold `th` (`Ridge(alpha=20.0)`) and subchondral bone penalty `bp` (`Ridge(alpha=10.0)`) from `10` and `9` selected scan-level probability and geometry statistics (out of `45` and `17` candidate statistics), while femoral cartilage uses fixed calibrated parameters (`w = 0.25`, `bp = 0.14`, `th = 0.40`). On OAI, Pass 2 (566 features) is followed by a 101-feature Stage-3 compartment boundary refiner (92 base features + 9 Pass-2 probability context features) and 128-train OOF-calibrated compartment blend weights (`0.42`, `0.44`, `0.44`) and thresholds (`0.56`, `0.56`, `0.54`).
-    - **Performance & Runtime**: Achieves **0.8026 ± 0.0504 DSC** on Femoral Cartilage and **0.8001 ± 0.0404 DSC** on Tibial Cartilage on SKI10, and **0.8811 / 0.8698 / 0.8263 DSC** on Femoral / Tibial / Patellar Cartilage on OAI. Single-volume cold-start CPU inference runs in ~2–4 minutes (~18–25 seconds per volume amortized across multi-worker batch evaluation on a 56-core CPU workstation, with ~4–8 GB peak RAM).
+    - **Features**: Pass-1 4-class Out-Of-Fold probability maps, normal-ray probability profiles, 3D probability gradients, and physical-millimeter RSPD context offsets. On SKI10, Pass 2 ensembles complementary models trained on `RefBone V1` (`m_v5`, 481 features), `RefBone V2` (`m_v6`, 481 features), and a tibial plateau specialist (`m_v7`, 597 features), followed by a 4-fold Out-Of-Fold Stage-3 boundary refiner combining three feature-family specialists across `103–167` features (`s3_clean`: `127/137` features; `f3_models`: `151/167` features; `pure_models`: `103` features) and an 80-train-only `StandardScaler + Ridge` calibrator that predicts the per-scan tibial cartilage decision threshold `th` (`Ridge(alpha=20.0)`) and subchondral bone penalty `bp` (`Ridge(alpha=10.0)`) from `10` and `9` selected scan-level probability and geometry statistics (out of `45` and `17` candidate statistics), while femoral cartilage uses `w_del_f = 0.25`, `b_pen = 0.22`, and base threshold `th_f = 0.50` with an adaptive per-scan offset `dth_f` clipped to `[-0.09, +0.09]`. On OAI, Pass 2 (566 features) is followed by a 101-feature Stage-3 compartment boundary refiner (92 base features + 9 Pass-2 probability context features) and 128-train OOF-calibrated compartment blend weights (`0.42`, `0.44`, `0.44`) and thresholds (`0.56`, `0.56`, `0.54`).
+    - **Performance & Runtime**: Achieves **0.8026 ± 0.0504 DSC** on Femoral Cartilage and **0.8001 ± 0.0404 DSC** on Tibial Cartilage on SKI10, and **0.8811 / 0.8698 / 0.8263 DSC** on Femoral / Tibial / Patellar Cartilage on OAI. Single-volume cold-start CPU inference (including 3D signed distance transforms, feature extraction, and Pass-1/Pass-2/Stage-3 forest evaluation) takes ~2–4 minutes (~4–8 GB peak RAM) on high-resolution SKI10 volumes and ~1–2 minutes (~3–5 GB peak RAM) on isotropic 1.0 mm³ OAI volumes, or ~18–25 seconds per volume amortized across multi-worker batch evaluation on a 56-core CPU workstation.
 
 ## Citation
 
@@ -341,7 +354,8 @@ The unified model ([wq2012/knee_3d_mri_segmentation_SKI10_OAI_subchondral_atlas]
   booktitle={International MICCAI Workshop on Medical Computer Vision},
   pages={105--115},
   year={2013},
-  organization={Springer}
+  organization={Springer},
+  url={https://arxiv.org/abs/1307.2965}
 }
 
 @phdthesis{wang2014exploiting,

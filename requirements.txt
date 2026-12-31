@@ -1,11 +1,10 @@
 numpy
 scipy
 scikit-learn
-simpleitk
+SimpleITK
 scikit-image
 joblib
 pycpd
-argparse
 jsonschema
 tqdm
 ml_dtypes

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "kneeseg"
-version = "0.2.5"
+version = "0.2.6"
 description = "A Python reimplementation of Semantic Context Forests for Learning-Based Knee Cartilage Segmentation in 3D MR Images"
 readme = "README.md"
 requires-python = ">=3.8"
@@ -15,6 +15,8 @@ authors = [
 classifiers = [
     "Programming Language :: Python :: 3",
     "Operating System :: OS Independent",
+    "Topic :: Scientific/Engineering :: Medical Science Apps.",
+    "Topic :: Scientific/Engineering :: Image Processing",
 ]
 dependencies = [
     "numpy",
@@ -29,6 +31,17 @@ dependencies = [
     "threadpoolctl",
     "jsonschema"
 ]
+
+[project.optional-dependencies]
+hub = ["huggingface_hub>=0.20.0"]
+dev = ["build", "twine", "huggingface_hub>=0.20.0"]
+
+[project.urls]
+"Homepage" = "https://github.com/wq2012/kneeseg"
+"Repository" = "https://github.com/wq2012/kneeseg"
+"Issues" = "https://github.com/wq2012/kneeseg/issues"
+"Paper" = "https://arxiv.org/abs/1307.2965"
+"Pretrained Models" = "https://huggingface.co/collections/wq2012/knee-mri-segmentation"
 
 [project.scripts]
 kneeseg-pipeline = "kneeseg.pipeline.run:main"

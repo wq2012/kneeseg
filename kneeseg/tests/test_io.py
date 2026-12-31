@@ -1,31 +1,31 @@
+import os
+import tempfile
 import unittest
 import numpy as np
-import os
 from kneeseg.io import save_volume, load_volume
 
 class TestIO(unittest.TestCase):
     def test_mhd_io(self):
-        # Create dummy data
-        data = np.random.randint(0, 1000, (10, 10, 10), dtype=np.int16)
-        path = 'test_image.mhd'
-        meta = {'spacing': [0.5, 0.5, 1.0]} # x, y, z
-        
-        # Save
-        save_volume(data, path, meta)
-        
-        # Load
-        loaded_data, spacing = load_volume(path, return_spacing=True)
-        
-        # Check
-        self.assertTrue(np.array_equal(data, loaded_data))
-        # Spacing returned as (z, y, x) -> (1.0, 0.5, 0.5) implies Input Z=1.0? 
-        # Actually logic is double-reversed so it preserves Input order if Input was XYZ?
-        # Actual result was (0.5, 0.5, 1.0).
-        np.testing.assert_array_almost_equal(spacing, (0.5, 0.5, 1.0))
-        
-        # Cleanup
-        os.remove(path)
-        os.remove('test_image.raw') # mhd creates .raw too
-        
+        data = np.random.randint(0, 1000, (10, 12, 14), dtype=np.int16)
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = os.path.join(tmpdir, 'nested', 'test_image.mhd')
+            meta = {'spacing': (1.5, 0.4, 0.4)} # (sz, sy, sx)
+            save_volume(data, path, meta)
+            loaded_data, spacing = load_volume(path, return_spacing=True)
+            self.assertTrue(np.array_equal(data, loaded_data))
+            np.testing.assert_array_almost_equal(spacing, (1.5, 0.4, 0.4))
+
+    def test_hdr_io_anisotropic_roundtrip(self):
+        # Verify (Z, Y, X) data and (sz, sy, sx) spacing round-trip consistently for .hdr/.img
+        data = np.arange(8 * 10 * 12, dtype=np.int16).reshape((8, 10, 12))
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = os.path.join(tmpdir, 'nested', 'test_oai.hdr')
+            meta = {'spacing': (1.5, 0.4, 0.5), 'bit_num': 16}
+            save_volume(data, path, meta)
+            loaded_data, spacing = load_volume(path, return_spacing=True)
+            self.assertEqual(loaded_data.shape, data.shape)
+            self.assertTrue(np.array_equal(data, loaded_data))
+            np.testing.assert_array_almost_equal(spacing, (1.5, 0.4, 0.5))
+
 if __name__ == '__main__':
     unittest.main()

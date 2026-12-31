@@ -2484,6 +2484,13 @@ def _p2_v7_screened(geo, pm1_self, pm1_other, clfs_hgb, clf_et):
 
 
 def predict_cartilage_v6_p2(image, bone_masks, sp, meta, prob_map=None, model_dir=None):
+    """Run SKI10 V6/V5/V7 Pass-2 Auto-Context + Stage-3 Subchondral Boundary Refiner & Calibrator.
+
+    Note: ``prob_map`` is accepted for API compatibility with the 2-pass
+    ``CartilageClassifier.predict`` interface; V6 checkpoints compute and cache
+    4-fold Pass-1 4-class compartment probability maps internally (reusing
+    ``_CART_P1_SESSION_CACHE`` when populated by ``predict_cartilage_v6_p1``).
+    """
     from .bone_rf import get_or_compute_bone_v2_aux
 
     bm_v2 = _normalize_bone_masks_dict(image.shape, bone_masks)

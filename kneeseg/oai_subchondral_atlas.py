@@ -2317,7 +2317,13 @@ def predict_oai_cartilage_p1(img, bone_masks, spacing, model_dict, joint_atlas_p
 
 
 def predict_oai_cartilage_p2(img, bone_masks, prob_map, spacing, model_dict, joint_atlas_priors=None, joint_alpha=0.015):
-    """Run Pass-2 Auto-Context + Stage-3 Boundary & Subchondral Refiner 3-cartilage inference."""
+    """Run Pass-2 Auto-Context + Stage-3 Boundary & Subchondral Refiner 3-cartilage inference.
+
+    Note: ``prob_map`` is accepted for API compatibility with the 2-pass
+    ``CartilageClassifier.predict`` interface; Subchondral Atlas checkpoints manage
+    multi-fold Pass-1 OOF features internally (reusing ``_OAI_CART_P1_CACHE`` when
+    populated by ``predict_oai_cartilage_p1`` on the same volume and bone masks).
+    """
     layout = detect_oai_layout(img)
     img_c = to_canonical_oai(img, layout=layout).astype(np.float32)
     sp_c = (1.0, 1.0, 1.0) if layout != 'native' else tuple(float(s) for s in (spacing or (1.0, 1.0, 1.0)))

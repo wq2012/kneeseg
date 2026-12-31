@@ -1,7 +1,7 @@
 cff-version: 1.2.0
 message: If you use kneeseg or its pretrained models in your research, please cite the following paper.
 title: 'kneeseg: Knee Bone and Cartilage Segmentation in 3D MRI'
-version: 0.2.5
+version: 0.2.6
 license: MIT
 repository-code: https://github.com/wq2012/kneeseg
 url: https://arxiv.org/abs/1307.2965

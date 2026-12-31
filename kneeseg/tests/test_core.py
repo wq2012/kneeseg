@@ -53,10 +53,41 @@ class TestFeatures(unittest.TestCase):
         self.assertEqual(rsid.shape, (20, 20, 20, 5))
 
     def test_mask_handling(self):
-        # Test the bug fix (1D mask with 3D Features) logic indirectly via extract_features?
-        # extract_features uses compute_dt_arithmetic_features internally if dts provided.
-        # Let's test a simpler case if possible, or trust integration.
-        pass
+        from kneeseg.features import compute_signed_distance_transforms, extract_features
+        img = np.random.RandomState(0).rand(12, 12, 12).astype(np.float32)
+        bone_masks = {
+            'femur': np.zeros_like(img, dtype=np.uint8),
+            'tibia': np.zeros_like(img, dtype=np.uint8),
+        }
+        bone_masks['femur'][2:5, 2:5, 2:5] = 1
+        bone_masks['tibia'][7:10, 2:5, 2:5] = 1
+        dts = compute_signed_distance_transforms(bone_masks)
+        mask_3d = np.zeros(img.shape, dtype=bool)
+        mask_3d[3:8, 3:8, 3:8] = True
+        feats_3d = extract_features(img, dts, mask=mask_3d, r_shifts=5)
+        feats_1d = extract_features(img, dts, mask=mask_3d.flatten(), r_shifts=5)
+        self.assertEqual(feats_3d.shape, feats_1d.shape)
+        self.assertEqual(feats_3d.shape[0], int(mask_3d.sum()))
+        np.testing.assert_allclose(feats_3d, feats_1d, atol=1e-5)
+
+    def test_registration_invalid_method_and_rw_masks(self):
+        from kneeseg.registration import register_points
+        from kneeseg.random_walker import cart_refinement_with_priors
+        pts = np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
+        with self.assertRaises(ValueError):
+            register_points(pts, pts, method='unknown_method')
+
+        img = np.zeros((10, 10, 10), dtype=np.float32)
+        img[2:8, 2:8, 2:8] = 1.0
+        probs = np.zeros((2, 10, 10, 10), dtype=np.float32)
+        probs[0] = 0.95
+        probs[0, 3:7, 3:7, 3:7] = 0.02
+        probs[1, 3:7, 3:7, 3:7] = 0.98
+        bone = np.zeros((10, 10, 10), dtype=np.uint8)
+        bone[3:5, 3:7, 3:7] = 1
+        refined = cart_refinement_with_priors(img, probs, masks={'femur': bone}, beta=130)
+        self.assertEqual(refined.shape, img.shape)
+        self.assertEqual(int(np.sum(refined[bone > 0])), 0)
 
 if __name__ == '__main__':
     unittest.main()

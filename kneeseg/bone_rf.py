@@ -723,7 +723,15 @@ class BoneClassifier:
     def load(self, path):
         global _LAST_V2_REFINER_CLF
         self.model_dir = os.path.dirname(os.path.abspath(path))
-        data = joblib.load(path)
+        try:
+            data = joblib.load(path)
+        except (ModuleNotFoundError, ValueError, TypeError) as exc:
+            raise RuntimeError(
+                f"Failed to load checkpoint '{path}' ({type(exc).__name__}: {exc}). "
+                "Pretrained Subchondral Atlas .joblib checkpoints were serialized with "
+                "Python >= 3.11, numpy >= 2.0, and scikit-learn == 1.8.x; please ensure "
+                "your environment satisfies these versions."
+            ) from exc
         if isinstance(data, dict) and data.get('format_version') in (
             'oai_3bone_v2', 'oai_3bone_refiner_v2', 'unified_ski10_oai_bone_p1', 'unified_ski10_oai_bone_p2'
         ):

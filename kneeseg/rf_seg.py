@@ -534,6 +534,7 @@ class CartilageClassifier:
         prob_maps=None,
         dtype='float32',
         spacings=None,
+        subsample=25000,
     ):
         """
         Trains Semantic Context Forest for cartilage segmentation (Pass 1 or Pass 2).
@@ -564,9 +565,10 @@ class CartilageClassifier:
                     target_dtype=dtype,
                 )
                 y = lbl.flatten()[mask]
-                if len(y) > 25000:
+                max_samples = int(subsample) if subsample else 25000
+                if len(y) > max_samples:
                     np.random.seed(42)
-                    indices = np.random.choice(len(y), 25000, replace=False)
+                    indices = np.random.choice(len(y), max_samples, replace=False)
                     X, y = X[indices], y[indices]
                 X_all.append(X)
                 y_all.append(y)
@@ -980,7 +982,15 @@ class CartilageClassifier:
 
     def load(self, path):
         self.model_dir = os.path.dirname(os.path.abspath(path))
-        data = joblib.load(path)
+        try:
+            data = joblib.load(path)
+        except (ModuleNotFoundError, ValueError, TypeError) as exc:
+            raise RuntimeError(
+                f"Failed to load checkpoint '{path}' ({type(exc).__name__}: {exc}). "
+                "Pretrained Subchondral Atlas .joblib checkpoints were serialized with "
+                "Python >= 3.11, numpy >= 2.0, and scikit-learn == 1.8.x; please ensure "
+                "your environment satisfies these versions."
+            ) from exc
         if isinstance(data, dict) and data.get('format_version') in (
             'oai_cartilage_v6_p1', 'oai_cartilage_v6_p2', 'unified_ski10_oai_cart_p1', 'unified_ski10_oai_cart_p2'
         ):

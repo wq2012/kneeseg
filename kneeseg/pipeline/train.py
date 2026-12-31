@@ -47,6 +47,20 @@ def train_improved(config):
         labels.append(lbl)
         spacings.append(sp)
 
+    if config.get('training_config', {}).get('augmentation', False):
+        rng_aug = np.random.RandomState(42)
+        aug_images, aug_labels, aug_spacings = [], [], []
+        for img, lbl, sp in zip(images, labels, spacings):
+            sigma = float(np.std(img)) * 0.02
+            noisy = img.astype(np.float32) + rng_aug.normal(0.0, sigma, size=img.shape).astype(np.float32)
+            aug_images.append(noisy.astype(img.dtype, copy=False))
+            aug_labels.append(lbl)
+            aug_spacings.append(sp)
+        images.extend(aug_images)
+        labels.extend(aug_labels)
+        spacings.extend(aug_spacings)
+        print(f"    Augmentation enabled: expanded training set to {len(images)} volumes.")
+
     # --- STAGE 1: BONE SEGMENTATION (Pass 1) ---
     print("\n--- Training Bone RF (Pass 1) ---")
     bone_params = config['training_config']['bone_parameters']
@@ -79,6 +93,7 @@ def train_improved(config):
     
     for img, pm, sp in tqdm(zip(images, prob_maps, spacings), total=len(images)):
         pred, _ = bone_rf_p2.predict(img, prob_map=pm, dtype=target_dtype, spacing=sp)
+        pred = pred.reshape(img.shape)
         
         mask_dict = {}
         bone_label_map = {'femur': 1, 'tibia': 2, 'patella': 3}
@@ -97,25 +112,26 @@ def train_improved(config):
     cp_max_depth = cart_params.get('max_depth', 25)
     cp_n_jobs = cart_params.get('n_jobs', n_jobs)
     cp_prox = cart_params.get('training_proximity_mm', 10.0)
-    
-    print(f"    Params: n_estimators={cp_n_estimators}, max_depth={cp_max_depth}, n_jobs={cp_n_jobs}, prox={cp_prox}")
-    
+    cp_subsample = cart_params.get('subsample_voxels_per_case', 25000)
+
+    print(f"    Params: n_estimators={cp_n_estimators}, max_depth={cp_max_depth}, n_jobs={cp_n_jobs}, prox={cp_prox}, subsample={cp_subsample}")
+
     cart_rf_p1 = CartilageClassifier(n_estimators=cp_n_estimators, max_depth=cp_max_depth, target_bones=target_bones, n_jobs=cp_n_jobs)
-    cart_rf_p1.train(images, bone_masks, labels, landmarks_list=None, dtype=target_dtype, spacings=spacings)
+    cart_rf_p1.train(images, bone_masks, labels, landmarks_list=None, dtype=target_dtype, spacings=spacings, subsample=cp_subsample)
     cart_rf_p1.save(os.path.join(model_dir, 'cartilage_rf_p1.joblib'))
-    
+
     # Generate Prob Maps (P1)
     print("    Generating Cartilage Prob Maps for Pass 2...")
     cart_prob_maps = []
-    
+
     for img, b_mask, sp in tqdm(zip(images, bone_masks, spacings), total=len(images)):
         pm = cart_rf_p1.predict_proba_map(img, b_mask, proximity_mm=cp_prox, dtype=target_dtype, spacing=sp)
         cart_prob_maps.append(pm)
-        
+
     # --- STAGE 4: CARTILAGE SEGMENTATION (Pass 2 - Auto-Context) ---
     print("\n--- Training Cartilage RF (Pass 2 - Auto-Context) ---")
     cart_rf_p2 = CartilageClassifier(n_estimators=cp_n_estimators, max_depth=cp_max_depth, target_bones=target_bones, n_jobs=cp_n_jobs)
-    cart_rf_p2.train(images, bone_masks, labels, prob_maps=cart_prob_maps, dtype=target_dtype, spacings=spacings)
+    cart_rf_p2.train(images, bone_masks, labels, prob_maps=cart_prob_maps, dtype=target_dtype, spacings=spacings, subsample=cp_subsample)
     cart_rf_p2.save(os.path.join(model_dir, 'cartilage_rf_p2.joblib'))
     
     print("Training Complete.")

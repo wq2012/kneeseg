@@ -6,7 +6,7 @@
     },
     "inference_config": {
         "inference_proximity_mm": 10.0,
-        "use_random_walker": true,
+        "use_random_walker": false,
         "random_walker_beta": 130.0
     },
     "model_config": {
